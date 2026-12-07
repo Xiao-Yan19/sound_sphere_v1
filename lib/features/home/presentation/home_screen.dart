@@ -8,6 +8,8 @@ import 'dart:async';
 import 'package:sound_sphere_v1/features/music/data/models/music_track.dart';
 import 'package:sound_sphere_v1/features/music/application/music_providers.dart';
 
+import 'package:sound_sphere_v1/features/music/data/models/music_artist.dart';
+
 import '../../auth/presentation/login_screen.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../auth/application/auth_controller.dart';
@@ -61,6 +63,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     'Sleep',
   ];
   final PageController _quickPickController = PageController();
+
+  final PageController _popularPageController = PageController();
+  int _popularPage = 0;
 
   Timer? _quickPickTimer;
   int _quickPickCount = 0;
@@ -122,6 +127,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _quickPickTimer?.cancel();
     _quickPickController.dispose();
+    _popularPageController.dispose();
     super.dispose();
   }
 
@@ -311,18 +317,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             children: [
                               _buildHeader(),
                               _buildMoodFilters(),
+
                               const SizedBox(height: 28),
+
                               _buildSectionTitle('Quick Picks'),
                               const SizedBox(height: 10),
                               _buildQuickPicks(),
-                              const SizedBox(height: 18),
+
+                              const SizedBox(height: 22),
+
                               _buildSectionTitle('Hot & Trending'),
                               const SizedBox(height: 10),
                               _buildTrending(),
-                              const SizedBox(height: 18),
+
+                              const SizedBox(height: 24),
+
                               _buildSectionTitle('Popular Picks'),
                               const SizedBox(height: 10),
                               _buildPopular(),
+
+                              const SizedBox(height: 28),
+
+                              _buildSectionTitle('Popular Artists'),
+                              const SizedBox(height: 12),
+                              _buildPopularArtists(),
+
+                              const SizedBox(height: 28),
+
+                              _buildSectionTitle('Recommended for You'),
+                              const SizedBox(height: 12),
+                              _buildRecommendedForYou(),
                             ],
                           ),
                         ),
@@ -654,133 +678,154 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildQuickPicks() {
-    final tracksAsync = selectedMood == 'All'
-        ? ref.watch(trendingTracksProvider)
-        : ref.watch(moodTracksProvider(selectedMood));
+  final tracksAsync = selectedMood == 'All'
+      ? ref.watch(trendingTracksProvider)
+      : ref.watch(moodTracksProvider(selectedMood));
 
-    return tracksAsync.when(
-      loading: () => const SizedBox(
-        height: 195,
-        child: Center(child: CircularProgressIndicator(color: _mint)),
-      ),
-      error: (error, stack) => const SizedBox(
-        height: 100,
-        child: Center(
-          child: Text(
-            'Could not load tracks.',
-            style: TextStyle(color: _mutedInk),
-          ),
+  final likedTracks =
+      ref.watch(likedSongsProvider).asData?.value ?? <MusicTrack>[];
+
+  return tracksAsync.when(
+    loading: () => const SizedBox(
+      height: 195,
+      child: Center(child: CircularProgressIndicator(color: _mint)),
+    ),
+    error: (error, stack) => const SizedBox(
+      height: 100,
+      child: Center(
+        child: Text(
+          'Could not load tracks.',
+          style: TextStyle(color: _mutedInk),
         ),
       ),
-      data: (tracks) {
-        if (tracks.isEmpty) {
-          return const SizedBox(
-            height: 100,
-            child: Center(
-              child: Text(
-                'No tracks available.',
-                style: TextStyle(color: _mutedInk),
-              ),
+    ),
+    data: (tracks) {
+      // Merge the API tracks with liked songs, keeping the first
+      // occurrence of each track ID.
+      final mergedTracks = <MusicTrack>[];
+      final seenIds = <String>{};
+
+      for (final track in [...tracks, ...likedTracks]) {
+        if (seenIds.add(track.id)) {
+          mergedTracks.add(track);
+        }
+      }
+
+      if (mergedTracks.isEmpty) {
+        return const SizedBox(
+          height: 100,
+          child: Center(
+            child: Text(
+              'No tracks available yet.',
+              style: TextStyle(color: _mutedInk),
             ),
-          );
+          ),
+        );
+      }
+
+      _quickPickCount = mergedTracks.length;
+
+      // Keep the current index valid if the list changes.
+      if (_quickPickIndex >= mergedTracks.length) {
+        _quickPickIndex = 0;
+      }
+
+      double currentPage() {
+        if (_quickPickController.hasClients &&
+            _quickPickController.position.hasContentDimensions) {
+          return (_quickPickController.page ??
+                  _quickPickController.initialPage.toDouble())
+              .clamp(0.0, (mergedTracks.length - 1).toDouble())
+              .toDouble();
         }
 
-        _quickPickCount = tracks.length;
+        return _quickPickIndex.toDouble();
+      }
 
-        double currentPage() {
-          if (_quickPickController.hasClients &&
-              _quickPickController.position.hasContentDimensions) {
-            return (_quickPickController.page ??
-                    _quickPickController.initialPage.toDouble())
-                .clamp(0.0, (tracks.length - 1).toDouble())
-                .toDouble();
-          }
-          return _quickPickController.initialPage.toDouble();
-        }
+      return SizedBox(
+        height: 195,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
 
-        return SizedBox(
-          height: 195,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: ClipRect(
+                    child: AnimatedBuilder(
+                      animation: _quickPickController,
+                      builder: (context, _) {
+                        final slots = _quickPickSlots(
+                          currentPage(),
+                          width,
+                          mergedTracks.length,
+                        );
 
-              return Stack(
-                children: [
-                  // Visual layer: cards positioned from the page value.
-                  Positioned.fill(
-                    child: ClipRect(
-                      child: AnimatedBuilder(
-                        animation: _quickPickController,
-                        builder: (context, _) {
-                          final slots = _quickPickSlots(
-                            currentPage(),
-                            width,
-                            tracks.length,
-                          );
-
-                          return Stack(
-                            children: [
-                              for (final s in slots)
-                                Positioned(
-                                  left: s.left,
-                                  top: 0,
-                                  bottom: 0,
-                                  width: s.width,
-                                  child: _quickPickCard(
-                                    track: tracks[s.index],
-                                    width: s.width,
-                                    verticalText: s.t > 0.8,
-                                    color: Color.lerp(
-                                      _cream,
-                                      s.index.isEven ? _softPeach : _peach,
-                                      s.t,
-                                    )!,
-                                    radius: 25 + 10 * s.t,
-                                  ),
+                        return Stack(
+                          children: [
+                            for (final slot in slots)
+                              Positioned(
+                                left: slot.left,
+                                top: 0,
+                                bottom: 0,
+                                width: slot.width,
+                                child: _quickPickCard(
+                                  track: mergedTracks[slot.index],
+                                  width: slot.width,
+                                  verticalText: slot.t > 0.8,
+                                  color: Color.lerp(
+                                    _cream,
+                                    slot.index.isEven ? _softPeach : _peach,
+                                    slot.t,
+                                  )!,
+                                  radius: 25 + 10 * slot.t,
                                 ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-
-                  // Gesture layer: swipe changes the page, tap plays the card.
-                  Positioned.fill(
-                    child: PageView.builder(
-                      controller: _quickPickController,
-                      itemCount: tracks.length,
-                      onPageChanged: (index) => _quickPickIndex = index,
-                      itemBuilder: (context, index) {
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapUp: (details) {
-                            final dx = details.localPosition.dx;
-                            final slots = _quickPickSlots(
-                              currentPage(),
-                              width,
-                              tracks.length,
-                            );
-
-                            for (final s in slots) {
-                              if (dx >= s.left && dx <= s.left + s.width) {
-                                playMusicQueue(tracks, s.index);
-                                break;
-                              }
-                            }
-                          },
+                              ),
+                          ],
                         );
                       },
                     ),
                   ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
+                ),
+
+                Positioned.fill(
+                  child: PageView.builder(
+                    controller: _quickPickController,
+                    itemCount: mergedTracks.length,
+                    onPageChanged: (index) {
+                      _quickPickIndex = index;
+                    },
+                    itemBuilder: (context, index) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) {
+                          final dx = details.localPosition.dx;
+                          final slots = _quickPickSlots(
+                            currentPage(),
+                            width,
+                            mergedTracks.length,
+                          );
+
+                          for (final slot in slots) {
+                            if (dx >= slot.left &&
+                                dx <= slot.left + slot.width) {
+                              playMusicQueue(mergedTracks, slot.index);
+                              break;
+                            }
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    },
+  );
+}
 
   Widget _quickPickCard({
     required MusicTrack track,
@@ -1049,172 +1094,818 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   // POPULAR PICKS
 
   Widget _buildPopular() {
-    // Get liked songs safely from the AsyncNotifier provider.
-    final List<MusicTrack> likedTracks =
-        ref.watch(likedSongsProvider).asData?.value ?? <MusicTrack>[];
+  final likedTracks =
+      ref.watch(likedSongsProvider).asData?.value ?? <MusicTrack>[];
 
-    // Compare songs using their unique IDs.
-    final Set<String> likedTrackIds = likedTracks
-        .map((MusicTrack track) => track.id)
-        .toSet();
+  final likedTrackIds = likedTracks.map((track) => track.id).toSet();
 
-    return ref
-        .watch(trendingTracksProvider)
-        .when(
-          loading: () => const Padding(
-            padding: EdgeInsets.all(25),
-            child: Center(child: CircularProgressIndicator(color: _mint)),
+  return ref.watch(popularTracksProvider).when(
+    loading: () => const SizedBox(
+      height: 180,
+      child: Center(
+        child: CircularProgressIndicator(color: _coral),
+      ),
+    ),
+    error: (error, stack) => const Padding(
+      padding: EdgeInsets.all(20),
+      child: Center(
+        child: Text(
+          'Could not load popular tracks.',
+          style: TextStyle(color: _mutedInk),
+        ),
+      ),
+    ),
+    data: (tracks) {
+      if (tracks.isEmpty) {
+        return const Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(
+            child: Text(
+              'No popular tracks available.',
+              style: TextStyle(color: _mutedInk),
+            ),
+          ),
+        );
+      }
+
+      const int songsPerPage = 5;
+      final pageCount = (tracks.length / songsPerPage).ceil();
+      final currentPage = _popularPage.clamp(0, pageCount - 1);
+
+      final startIndex = currentPage * songsPerPage;
+      final endIndex = (startIndex + songsPerPage).clamp(
+        0,
+        tracks.length,
+      );
+
+      final pageTracks = tracks.sublist(startIndex, endIndex);
+
+      return Column(
+        children: [
+          SizedBox(
+            height: pageTracks.length * 78.0 +
+                (pageTracks.length - 1) * 10.0,
+            child: PageView.builder(
+              controller: _popularPageController,
+              itemCount: pageCount,
+              onPageChanged: (index) {
+                setState(() => _popularPage = index);
+              },
+              itemBuilder: (context, pageIndex) {
+                final pageStart = pageIndex * songsPerPage;
+                final pageEnd = (pageStart + songsPerPage).clamp(
+                  0,
+                  tracks.length,
+                );
+
+                final songs = tracks.sublist(pageStart, pageEnd);
+
+                return Column(
+                  children: [
+                    for (int i = 0; i < songs.length; i++) ...[
+                      _buildPopularTrackTile(
+                        songs[i],
+                        tracks.indexOf(songs[i]),
+                        likedTrackIds,
+                        tracks,
+                      ),
+                      if (i != songs.length - 1)
+                        const SizedBox(height: 10),
+                    ],
+                  ],
+                );
+              },
+            ),
           ),
 
-          error: (error, stack) => const Padding(
-            padding: EdgeInsets.all(20),
-            child: Center(
-              child: Text(
-                'Could not load popular tracks.',
-                style: TextStyle(color: _mutedInk),
+          const SizedBox(height: 12),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: currentPage > 0
+                    ? () {
+                        _popularPageController.previousPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      }
+                    : null,
+                icon: Icon(
+                  Icons.chevron_left_rounded,
+                  color: currentPage > 0 ? _coral : _softPeach,
+                  size: 27,
+                ),
+              ),
+
+              const SizedBox(width: 5),
+
+              ...List.generate(pageCount, (index) {
+                final selected = index == currentPage;
+
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: selected ? 19 : 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: selected ? _coral : _softPeach,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                );
+              }),
+
+              const SizedBox(width: 5),
+
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: currentPage < pageCount - 1
+                    ? () {
+                        _popularPageController.nextPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      }
+                    : null,
+                icon: Icon(
+                  Icons.chevron_right_rounded,
+                  color: currentPage < pageCount - 1
+                      ? _coral
+                      : _softPeach,
+                  size: 27,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+Widget _buildPopularTrackTile(
+  MusicTrack track,
+  int index,
+  Set<String> likedTrackIds,
+  List<MusicTrack> allTracks,
+) {
+  final isLiked = likedTrackIds.contains(track.id);
+
+  return GestureDetector(
+    onTap: () => playMusicQueue(allTracks, index),
+    child: Container(
+      height: 78,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_white, _palePeach],
+        ),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: _softPeach.withValues(alpha: 0.75),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x12A36D58),
+            blurRadius: 9,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Ranking number
+          SizedBox(
+            width: 25,
+            child: Text(
+              '${index + 1}'.padLeft(2, '0'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: _coral,
               ),
             ),
           ),
 
-          data: (tracks) {
-            if (tracks.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
-                child: Center(
-                  child: Text(
-                    'No popular tracks available.',
-                    style: TextStyle(color: _mutedInk),
+          const SizedBox(width: 8),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: track.imageUrl != null && track.imageUrl!.isNotEmpty
+                ? Image.network(
+                    track.imageUrl!,
+                    width: 55,
+                    height: 55,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        _popularArtworkPlaceholder(),
+                  )
+                : _popularArtworkPlaceholder(),
+          ),
+
+          const SizedBox(width: 11),
+
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  track.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: _ink,
                   ),
                 ),
-              );
-            }
-
-            return ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: tracks.length,
-
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-
-              itemBuilder: (context, index) {
-                final track = tracks[index];
-
-                final bool isLiked = likedTrackIds.contains(track.id);
-
-                return GestureDetector(
-                  onTap: () => playMusicTrack(track),
-
-                  child: Container(
-                    height: 74,
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [_white, _palePeach],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: _softPeach.withValues(alpha: 0.65),
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x12A36D58),
-                          blurRadius: 10,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
-                    ),
-
-                    child: Row(
-                      children: [
-                        // Track artwork
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(29),
-                          child:
-                              track.imageUrl != null &&
-                                  track.imageUrl!.isNotEmpty
-                              ? Image.network(
-                                  track.imageUrl!,
-                                  width: 58,
-                                  height: 58,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const SizedBox(
-                                    width: 58,
-                                    height: 58,
-                                    child: Icon(
-                                      Icons.music_note,
-                                      color: _coral,
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox(
-                                  width: 58,
-                                  height: 58,
-                                  child: Icon(Icons.music_note, color: _coral),
-                                ),
-                        ),
-
-                        const SizedBox(width: 11),
-
-                        // Track information
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                track.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: _ink,
-                                ),
-                              ),
-
-                              const SizedBox(height: 3),
-
-                              Text(
-                                track.artistName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  color: _mutedInk,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        // Like / Unlike button
-                        IconButton(
-                          tooltip: isLiked ? 'Unlike song' : 'Like song',
-
-                          onPressed: () {
-                            ref
-                                .read(likedSongsProvider.notifier)
-                                .toggleLike(track);
-                          },
-
-                          icon: Icon(
-                            isLiked ? Icons.favorite : Icons.favorite_border,
-                            color: isLiked ? _coral : _mutedInk,
-                          ),
-                        ),
-                      ],
-                    ),
+                const SizedBox(height: 5),
+                Text(
+                  track.artistName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    color: _mutedInk,
                   ),
-                );
-              },
+                ),
+              ],
+            ),
+          ),
+
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              ref.read(likedSongsProvider.notifier).toggleLike(track);
+            },
+            icon: Icon(
+              isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: isLiked ? _coral : _mutedInk,
+              size: 21,
+            ),
+          ),
+
+          const Icon(
+            Icons.play_circle_fill_rounded,
+            color: _coral,
+            size: 25,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _popularArtworkPlaceholder() {
+  return Container(
+    width: 55,
+    height: 55,
+    color: _palePeach,
+    child: const Icon(
+      Icons.music_note_rounded,
+      color: _coral,
+      size: 25,
+    ),
+  );
+}
+// POPULAR ARTISTS
+
+Widget _buildPopularArtists() {
+  return ref.watch(popularArtistsProvider).when(
+    loading: () => const SizedBox(
+      height: 155,
+      child: Center(
+        child: CircularProgressIndicator(color: _coral),
+      ),
+    ),
+    error: (error, stack) => const SizedBox(
+      height: 100,
+      child: Center(
+        child: Text(
+          'Could not load artists.',
+          style: TextStyle(color: _mutedInk),
+        ),
+      ),
+    ),
+    data: (artists) {
+      if (artists.isEmpty) {
+        return const SizedBox(
+          height: 100,
+          child: Center(
+            child: Text(
+              'No artists available.',
+              style: TextStyle(color: _mutedInk),
+            ),
+          ),
+        );
+      }
+
+      return SizedBox(
+        height: 160,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          scrollDirection: Axis.horizontal,
+          itemCount: artists.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 17),
+          itemBuilder: (context, index) {
+            final artist = artists[index];
+            final hasImage =
+                artist.image != null && artist.image!.trim().isNotEmpty;
+
+            return GestureDetector(
+              onTap: () => _showArtistDetails(artist),
+              child: SizedBox(
+                width: 94,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 88,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: AppGradients.peach,
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1AA36D58),
+                            blurRadius: 11,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(
+                          color: _cream,
+                          shape: BoxShape.circle,
+                        ),
+                        child: ClipOval(
+                          child: hasImage
+                              ? Image.network(
+                                  artist.image!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      _artistArtworkPlaceholder(),
+                                )
+                              : _artistArtworkPlaceholder(),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 9),
+
+                    Text(
+                      artist.name,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: _ink,
+                      ),
+                    ),
+
+                    const SizedBox(height: 3),
+
+                    Text(
+                      'Artist',
+                      style: GoogleFonts.inter(
+                        fontSize: 9,
+                        color: _mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             );
           },
+        ),
+      );
+    },
+  );
+}
+
+Widget _artistArtworkPlaceholder() {
+  return Container(
+    color: _palePeach,
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.person_rounded,
+      color: _coral,
+      size: 38,
+    ),
+  );
+}
+
+void _showArtistDetails(MusicArtist artist) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (context) {
+      final hasImage =
+          artist.image != null && artist.image!.trim().isNotEmpty;
+
+      return Container(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+        decoration: const BoxDecoration(
+          color: _cream,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(28),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: _softPeach,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            Container(
+              width: 112,
+              height: 112,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppGradients.peach,
+              ),
+              child: ClipOval(
+                child: hasImage
+                    ? Image.network(
+                        artist.image!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            _artistArtworkPlaceholder(),
+                      )
+                    : _artistArtworkPlaceholder(),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            Text(
+              artist.name,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: _ink,
+              ),
+            ),
+
+            const SizedBox(height: 7),
+
+            Text(
+              'Popular artist on SoundSphere',
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: _mutedInk,
+              ),
+            ),
+
+            if (artist.joinDate != null &&
+                artist.joinDate!.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'Joined Jamendo: ${artist.joinDate}',
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  color: _mutedInk,
+                ),
+              ),
+            ],
+
+            if (artist.website != null &&
+                artist.website!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                artist.website!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  color: _coral,
+                ),
+              ),
+            ],
+
+            if (artist.shareUrl != null &&
+                artist.shareUrl!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                artist.shareUrl!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  color: _mutedInk,
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 20),
+
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _coral,
+                  side: const BorderSide(color: _peach),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  'Close',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+// RECOMMENDED FOR YOU
+
+Widget _buildRecommendedForYou() {
+  return ref.watch(likedSongsProvider).when(
+    loading: () => const SizedBox(
+      height: 190,
+      child: Center(
+        child: CircularProgressIndicator(color: _coral),
+      ),
+    ),
+    error: (error, stack) => const SizedBox(
+      height: 100,
+      child: Center(
+        child: Text(
+          'Could not load your liked songs.',
+          style: TextStyle(color: _mutedInk),
+        ),
+      ),
+    ),
+    data: (likedTracks) {
+      if (likedTracks.isEmpty) {
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 22,
+            vertical: 25,
+          ),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [_white, _palePeach],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: _softPeach.withValues(alpha: 0.8),
+            ),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 55,
+                height: 55,
+                decoration: const BoxDecoration(
+                  color: _palePeach,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.favorite_border_rounded,
+                  color: _coral,
+                  size: 27,
+                ),
+              ),
+
+              const SizedBox(height: 13),
+
+              Text(
+                'Your music journey starts here',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: _ink,
+                ),
+              ),
+
+              const SizedBox(height: 6),
+
+              Text(
+                'Like songs you enjoy and they will appear here.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  color: _mutedInk,
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    selectedTab = 3;
+                  });
+                },
+                icon: const Icon(
+                  Icons.favorite_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  'View Liked Songs',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: _coral,
+                ),
+              ),
+            ],
+          ),
         );
-  }
+      }
+
+      return SizedBox(
+        height: 205,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          scrollDirection: Axis.horizontal,
+          itemCount: likedTracks.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 13),
+          itemBuilder: (context, index) {
+            final track = likedTracks[index];
+            final hasImage =
+                track.imageUrl != null && track.imageUrl!.isNotEmpty;
+
+            return GestureDetector(
+              onTap: () => playMusicQueue(likedTracks, index),
+              child: Container(
+                width: 150,
+                decoration: BoxDecoration(
+                  color: _white,
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(
+                    color: _softPeach.withValues(alpha: 0.8),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14A36D58),
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      children: [
+                        hasImage
+                            ? Image.network(
+                                track.imageUrl!,
+                                width: 150,
+                                height: 125,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    _recommendedArtworkPlaceholder(),
+                              )
+                            : _recommendedArtworkPlaceholder(),
+
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _cream.withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.favorite_rounded,
+                                  color: _coral,
+                                  size: 11,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'LIKED',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w800,
+                                    color: _ink,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        Positioned(
+                          right: 9,
+                          bottom: 9,
+                          child: Container(
+                            width: 31,
+                            height: 31,
+                            decoration: const BoxDecoration(
+                              color: _coral,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 9, 10, 7),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _ink,
+                              ),
+                            ),
+
+                            const SizedBox(height: 4),
+
+                            Text(
+                              track.artistName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 9,
+                                color: _mutedInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+Widget _recommendedArtworkPlaceholder() {
+  return Container(
+    width: 150,
+    height: 125,
+    color: _palePeach,
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.album_rounded,
+      color: _coral,
+      size: 42,
+    ),
+  );
+}
 
   // BOTTOM NAVIGATION
 

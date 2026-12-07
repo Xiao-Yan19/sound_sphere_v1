@@ -1,6 +1,9 @@
+
 import {
     searchTracks,
     getPopularTracks,
+    getPopularPicks,
+    getPopularArtists as fetchPopularArtists,
     getTrackById,
     getTracksByMood
 } from "../services/jamendo.service.js";
@@ -42,7 +45,7 @@ export const searchMusic = async (req, res) => {
     });
 };
 
-// Get popular tracks.
+// Existing Trending endpoint.
 export const getTrendingMusic = async (req, res) => {
     const { limit, offset } = getPagination(req);
 
@@ -52,6 +55,32 @@ export const getTrendingMusic = async (req, res) => {
         success: true,
         count: tracks.length,
         tracks
+    });
+};
+
+// NEW: Popular Picks endpoint.
+export const getPopularPicksMusic = async (req, res) => {
+    const { limit, offset } = getPagination(req);
+
+    const tracks = await getPopularPicks(limit, offset);
+
+    return res.status(200).json({
+        success: true,
+        count: tracks.length,
+        tracks
+    });
+};
+
+// NEW: Popular Artists endpoint.
+export const getPopularArtistsMusic = async (req, res) => {
+    const { limit, offset } = getPagination(req);
+
+    const artists = await fetchPopularArtists(limit, offset);
+
+    return res.status(200).json({
+        success: true,
+        count: artists.length,
+        artists
     });
 };
 
@@ -74,15 +103,13 @@ export const getMusicById = async (req, res) => {
     });
 };
 
-
 // Get tracks based on mood.
 export const getMoodMusic = async (req, res) => {
     const mood = req.params.mood.toLowerCase();
 
-    const tracks = await getTracksByMood(
-        mood,
-        ...Object.values(getPagination(req))
-    );
+    const { limit, offset } = getPagination(req);
+
+    const tracks = await getTracksByMood(mood, limit, offset);
 
     if (tracks === null) {
         return res.status(400).json({

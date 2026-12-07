@@ -1,59 +1,75 @@
-const JAMENDO_API_URL = 'https://api.jamendo.com/v3.0/tracks/';
+
+const JAMENDO_API_BASE = "https://api.jamendo.com/v3.0/";
 
 const getClientId = () => {
     const clientId = process.env.JAMENDO_CLIENT_ID;
+
     if (!clientId) {
-        throw new Error('JAMENDO_CLIENT_ID is not set in environment variables');
+        throw new Error(
+            "JAMENDO_CLIENT_ID is not set in environment variables"
+        );
     }
+
     return clientId;
 };
 
-const fetchTracks = async (params = {}) => {
+// Shared Jamendo request function.
+const fetchJamendo = async (endpoint, params = {}) => {
+    const url = new URL(endpoint, JAMENDO_API_BASE);
 
-    const url = new URL(JAMENDO_API_URL);
     const queryParams = {
         client_id: getClientId(),
-        format: 'json',
+        format: "json",
         ...params
     };
 
     url.search = new URLSearchParams(queryParams).toString();
 
     const response = await fetch(url, {
-        signal: AbortSignal.timeout(5000) // 5 seconds timeout
+        signal: AbortSignal.timeout(5000)
     });
 
     if (!response.ok) {
-        throw new Error(`Jamendo API request failed with status ${response.status}`);
+        throw new Error(
+            `Jamendo API request failed with status ${response.status}`
+        );
     }
 
     const data = await response.json();
 
-    if(data?.headers?.status !== "success") {
+    if (data?.headers?.status !== "success") {
         throw new Error(
-            data?.headers?.error_message || 'Jamendo API returned an error'
+            data?.headers?.error_message ||
+            "Jamendo API returned an error"
         );
     }
-    return data.results || [];
 
+    return data.results || [];
 };
 
-// Search tracks by track name, artist name, or album name
-export const searchTracks  = async (query, limit = 20, offset = 0) => {
-    if(!query || !query.trim()) {
+// Fetch tracks.
+const fetchTracks = async (params = {}) => {
+    return fetchJamendo("tracks/", params);
+};
+
+// Search tracks by track name, artist name, or album name.
+export const searchTracks = async (query, limit = 20, offset = 0) => {
+    if (!query || !query.trim()) {
         return [];
     }
 
     return fetchTracks({
-        search:query.trim(),
-        limit:String(limit),
-        offset:String(offset),
-        type:"single albumtrack",
-        audioformat:"mp32",
-        imagesize:"300",
+        search: query.trim(),
+        limit: String(limit),
+        offset: String(offset),
+        type: "single albumtrack",
+        audioformat: "mp32",
+        imagesize: "300"
     });
-}
-// Get popular tracks for the Home Page.
+};
+
+// Existing weekly popular tracks endpoint.
+// Keep this unchanged for the current Trending section.
 export const getPopularTracks = async (limit = 20, offset = 0) => {
     return fetchTracks({
         order: "popularity_week",
@@ -62,6 +78,33 @@ export const getPopularTracks = async (limit = 20, offset = 0) => {
         type: "single albumtrack",
         audioformat: "mp32",
         imagesize: "300"
+    });
+};
+
+// NEW: Popular Picks.
+// Uses all-time popularity and groups tracks by artist
+// to provide more variety in the Home screen.
+export const getPopularPicks = async (limit = 20, offset = 0) => {
+    return fetchTracks({
+        order: "popularity_total",
+        groupby: "artist_id",
+        limit: String(limit),
+        offset: String(offset),
+        type: "single albumtrack",
+        audioformat: "mp32",
+        imagesize: "300"
+    });
+};
+
+// NEW: Popular Artists.
+// Fetch artists separately instead of deriving them
+// from the Trending tracks response.
+export const getPopularArtists = async (limit = 20, offset = 0) => {
+    return fetchJamendo("artists/", {
+        order: "popularity_total",
+        hasimage: "true",
+        limit: String(limit),
+        offset: String(offset)
     });
 };
 
@@ -95,7 +138,6 @@ export const getTracksByMood = async (
         include: "musicinfo"
     });
 };
-
 
 // Get details of one track using its Jamendo ID.
 export const getTrackById = async (trackId) => {
