@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/validators.dart';
 import '../application/auth_controller.dart';
+import 'login_screen.dart';
 import 'widgets/auth_widgets.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -43,7 +44,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   ) {
     if (name.isEmpty) return 'Please enter your full name.';
     if (name.length > 50) return 'Full name must be 50 characters or fewer.';
-    if (!Validators.isEmail(email)) return 'Please enter a valid email address.';
+    if (!Validators.isEmail(email))
+      return 'Please enter a valid email address.';
     if (password.length < 8 || password.length > 72) {
       return 'Password must be 8-72 characters.';
     }
@@ -71,11 +73,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
 
     try {
-      await ref.read(authControllerProvider.notifier).register(
-            fullName: name,
-            email: email,
-            password: password,
-          );
+      await ref
+          .read(authControllerProvider.notifier)
+          .register(fullName: name, email: email, password: password);
       // Success: the user is now logged in; SoundSphereApp closes this
       // screen and AuthGate shows the home screen.
     } on ApiException catch (e) {
@@ -180,7 +180,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         AuthBottomLink(
           prompt: 'Already have an account?',
           action: 'Log in',
-          onTap: () => Navigator.pop(context),
+          onTap: () {
+            Navigator.of(context).pushReplacement(
+              PageRouteBuilder(
+                opaque: true,
+                transitionDuration: const Duration(milliseconds: 250),
+                reverseTransitionDuration: const Duration(milliseconds: 200),
+                pageBuilder: (context, animation, secondaryAnimation) {
+                  return const LoginScreen();
+                },
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                      return FadeTransition(opacity: animation, child: child);
+                    },
+              ),
+            );
+          },
         ),
         const SizedBox(height: 30),
       ],
