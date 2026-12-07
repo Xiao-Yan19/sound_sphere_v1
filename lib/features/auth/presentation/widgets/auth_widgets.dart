@@ -35,7 +35,7 @@ class AuthScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AuthColors.background,
+      backgroundColor: AuthColors.icon,
       body: SafeArea(
         child: SizedBox(
           width: double.infinity,
@@ -100,7 +100,7 @@ class AuthLogo extends StatelessWidget {
             style: GoogleFonts.inter(
               fontSize: 9,
               fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
+              color: Colors.white,
             ),
           ),
         ],
@@ -187,9 +187,9 @@ class AuthTextField extends StatelessWidget {
   final bool enabled;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: color, width: width),
-      );
+    borderRadius: BorderRadius.circular(10),
+    borderSide: BorderSide(color: color, width: width),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -241,9 +241,7 @@ class AuthVisibilityToggle extends StatelessWidget {
     return IconButton(
       onPressed: onPressed,
       icon: Icon(
-        isObscured
-            ? Icons.visibility_outlined
-            : Icons.visibility_off_outlined,
+        isObscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
         size: 19,
         color: AuthColors.icon,
       ),
@@ -348,7 +346,7 @@ class AuthSecondaryButton extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ],
@@ -407,10 +405,7 @@ class AuthBottomLink extends StatelessWidget {
         children: [
           Text(
             '$prompt  ',
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+            style: GoogleFonts.inter(fontSize: 12, color: AppColors.charcoal),
           ),
           GestureDetector(
             behavior: HitTestBehavior.opaque,

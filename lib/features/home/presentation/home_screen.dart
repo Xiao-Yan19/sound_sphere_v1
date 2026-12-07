@@ -74,6 +74,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
+  void _openLogin() {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        opaque: true,
+        barrierColor: _cream,
+        transitionDuration: const Duration(milliseconds: 250),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return const LoginScreen();
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
+  }
+
   void _openPlayer() {
     if (_playerOpen) return;
     _playerOpen = true;
@@ -479,11 +496,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           if (!isAuthenticated)
             TextButton(
-              onPressed: () {
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
-              },
+              onPressed: _openLogin,
               style: TextButton.styleFrom(
                 foregroundColor: _coral,
                 padding: const EdgeInsets.symmetric(horizontal: 8),

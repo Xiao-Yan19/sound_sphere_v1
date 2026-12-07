@@ -175,9 +175,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           prompt: "Don't have an account?",
           action: 'Sign Up',
           onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const RegisterScreen()),
+            Navigator.of(context).push(
+              PageRouteBuilder(
+                opaque: true,
+                transitionDuration: const Duration(milliseconds: 250),
+                reverseTransitionDuration: const Duration(milliseconds: 200),
+                pageBuilder: (context, animation, secondaryAnimation) {
+                  return const RegisterScreen();
+                },
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                      return FadeTransition(opacity: animation, child: child);
+                    },
+              ),
             );
           },
         ),
@@ -202,7 +212,7 @@ class _OrDivider extends StatelessWidget {
             style: GoogleFonts.inter(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: AuthColors.icon,
+              color: AuthColors.inputText,
             ),
           ),
         ),
